@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreshMart Grocery Store & Billing</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Space Mono (for thermal receipt) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['Space Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Hide scrollbar for category pills */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Thermal Receipt styling */
+    .receipt-paper {
+      background: #fff;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      position: relative;
+    }
+    .receipt-dashed {
+      border-top: 1.5px dashed #cbd5e1;
+    }
+
+    /* Toast animation */
+    @keyframes slideUpFade {
+      from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Print Styles: ONLY print the thermal receipt */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #receipt-modal,
+      #receipt-modal * {
+        visibility: visible;
+      }
+      #receipt-modal {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+      }
+      #receipt-modal .no-print {
+        display: none !important;
+      }
+      #receipt-content {
+        box-shadow: none !important;
+        border: none !important;
+        width: 100% !important;
+        max-width: 340px !important;
+        margin: 0 auto !important;
+        padding: 12px !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center text-xl shadow-md shadow-emerald-600/20">
+            🛒
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+              FreshMart <span class="text-emerald-600">Grocery</span>
+            </h1>
+            <p class="text-[11px] sm:text-xs font-medium text-slate-500 leading-tight">
+              Daily Essentials & Instant Billing • PKR (Rs.)
+            </p>
+          </div>
+        </div>
+
+        <!-- Search Bar (Desktop & Tablet) -->
+        <div class="flex-1 max-w-md mx-0 sm:mx-4 order-3 sm:order-2 w-full sm:w-auto">
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </span>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="Search sugar, daal, biscuits, oil..."
+              class="w-full pl-10 pr-9 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition"
+            />
+            <button
+              id="clear-search-btn"
+              type="button"
+              title="Clear search"
+              class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Actions -->
+        <div class="flex items-center gap-2 order-2 sm:order-3">
+          <button
+            id="open-custom-modal-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition active:scale-95"
+          >
+            <span>＋</span>
+            <span class="hidden sm:inline">Custom Item</span>
+            <span class="sm:hidden">Custom</span>
+          </button>
+
+          <!-- Mobile Cart Toggle Button -->
+          <button
+            id="mobile-cart-btn"
+            type="button"
+            class="lg:hidden relative inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition active:scale-95"
+          >
+            <span>🧾</span>
+            <span id="mobile-cart-total">Rs. 0</span>
+            <span
+              id="mobile-cart-count"
+              class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-amber-500 text-white text-[11px] font-bold rounded-full flex items-center justify-center shadow"
+            >
+              0
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+    <div class="flex flex-col lg:flex-row gap-6 items-start">
+
+      <!-- LEFT COLUMN: Categories & Product Grid -->
+      <section class="flex-1 w-full min-w-0">
+        <!-- Category Filter Pills -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-4" id="category-pills">
+          <!-- Pills injected by JS -->
+        </div>
+
+        <!-- Results Header -->
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="catalog-heading" class="text-base sm:text-lg font-bold text-slate-800">
+            All Grocery Items
+          </h2>
+          <span id="item-count-badge" class="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-1 rounded-full">
+            0 items
+          </span>
+        </div>
+
+        <!-- Product Grid -->
+        <div
+          id="product-grid"
+          class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4"
+        >
+          <!-- Cards injected by JS -->
+        </div>
+
+        <!-- Empty Search State -->
+        <div id="empty-state" class="hidden text-center py-16 bg-white rounded-2xl border border-slate-200 mt-2">
+          <div class="text-5xl mb-3">🔍</div>
+          <h3 class="text-lg font-bold text-slate-800">No items found</h3>
+          <p class="text-sm text-slate-500 mt-1 mb-4">Try searching another keyword or clear your filters.</p>
+          <button
+            id="reset-filters-btn"
+            type="button"
+            class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition"
+          >
+            Show All Items
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Sticky Live Billing Sidebar (Desktop) -->
+      <aside
+        id="bill-drawer"
+        class="fixed inset-y-0 right-0 z-40 w-full max-w-md bg-white shadow-2xl transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col lg:translate-x-0 lg:static lg:w-[390px] xl:w-[410px] lg:rounded-2xl lg:border lg:border-slate-200 lg:shadow-sm lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-104px)]"
+      >
+        <!-- Sidebar Header -->
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80 lg:rounded-t-2xl">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-base">🧾</span>
+            <div>
+              <h2 class="font-bold text-slate-900 leading-tight">Current Bill</h2>
+              <p class="text-xs text-slate-500" id="bill-items-summary">0 items added</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              id="clear-bill-btn"
+              type="button"
+              class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition disabled:opacity-40"
+            >
+              Clear
+            </button>
+            <button
+              id="close-mobile-cart-btn"
+              type="button"
+              class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-200"
+              aria-label="Close bill panel"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- Cart Items List -->
+        <div id="cart-items-container" class="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 min-h-[160px]">
+          <!-- Cart items injected by JS -->
+        </div>
+
+        <!-- Customer Info, Discount, Tax & Totals -->
+        <div class="border-t border-slate-200 bg-slate-50/80 px-5 py-4 space-y-3 lg:rounded-b-2xl">
+          <!-- Optional Customer Details -->
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              id="customer-name"
+              type="text"
+              placeholder="Customer name (opt.)"
+              class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+            />
+            <input
+              id="customer-phone"
+              type="tel"
+              placeholder="Phone # (optional)"
+              class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+            />
+          </div>
+
+          <!-- Discount & Tax Row -->
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <div class="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <input
+                id="discount-value"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Discount"
+                class="w-full px-2.5 py-1.5 text-xs outline-none"
+              />
+              <select
+                id="discount-type"
+                class="bg-slate-100 border-l border-slate-200 text-xs font-semibold text-slate-700 px-2 py-1.5 outline-none cursor-pointer"
+              >
+                <option value="rs">Rs.</option>
+                <option value="pct">%</option>
+              </select>
+            </div>
+
+            <div class="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <label for="tax-toggle" class="flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input id="tax-toggle" type="checkbox" class="rounded accent-emerald-600 w-3.5 h-3.5" />
+                <span>GST</span>
+              </label>
+              <div class="flex items-center gap-0.5">
+                <input
+                  id="tax-rate"
+                  type="number"
+                  min="0"
+                  max="50"
+                  value="5"
+                  class="w-10 text-right text-xs font-semibold text-slate-700 outline-none border-b border-transparent focus:border-emerald-500"
+                />
+                <span class="text-xs text-slate-500">%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Price Breakdown -->
+          <div class="space-y-1.5 pt-2 border-t border-slate-200/80 text-sm">
+            <div class="flex justify-between text-slate-600">
+              <span>Subtotal</span>
+              <span id="summary-subtotal" class="font-semibold">Rs. 0</span>
+            </div>
+            <div class="flex justify-between text-emerald-600 hidden" id="summary-discount-row">
+              <span id="summary-discount-label">Discount</span>
+              <span id="summary-discount" class="font-semibold">- Rs. 0</span>
+            </div>
+            <div class="flex justify-between text-slate-600 hidden" id="summary-tax-row">
+              <span id="summary-tax-label">GST (5%)</span>
+              <span id="summary-tax" class="font-semibold">Rs. 0</span>
+            </div>
+            <div class="flex justify-between items-center pt-2 border-t border-dashed border-slate-300">
+              <span class="text-base font-extrabold text-slate-900">Grand Total</span>
+              <span id="summary-grand-total" class="text-xl font-extrabold text-emerald-700">Rs. 0</span>
+            </div>
+          </div>
+
+          <!-- Generate Final Bill Button -->
+          <button
+            id="generate-bill-btn"
+            type="button"
+            disabled
+            class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-emerald-600/20 disabled:shadow-none flex items-center justify-center gap-2 transition active:scale-[0.98]"
+          >
+            <span>🧾</span>
+            <span>Generate Final Bill / Receipt</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div id="drawer-backdrop" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-30 lg:hidden"></div>
+
+  <!-- ==================== CUSTOM ITEM MODAL ==================== -->
+  <div id="custom-item-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span>＋</span> Add Custom Item
+        </h3>
+        <button id="close-custom-modal-btn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+      <form id="custom-item-form" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Item Name *</label>
+          <input
+            id="custom-name"
+            type="text"
+            required
+            placeholder="e.g., Desi Ghee, Honey, Dry Dates"
+            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+          />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Price (Rs.) *</label>
+            <input
+              id="custom-price"
+              type="number"
+              min="1"
+              step="any"
+              required
+              placeholder="e.g., 450"
+              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Unit / Size *</label>
+            <input
+              id="custom-unit"
+              type="text"
+              required
+              placeholder="e.g., 500g, 1 Pack"
+              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+            />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+          <select
+            id="custom-category"
+            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+          >
+            <option value="Staples & Daal">Staples & Daal</option>
+            <option value="Biscuits & Snacks">Biscuits & Snacks</option>
+            <option value="Oils & Dairy">Oils & Dairy</option>
+            <option value="Spices">Spices</option>
+            <option value="Household & Drinks">Household & Drinks</option>
+          </select>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input id="custom-add-to-bill" type="checkbox" checked class="rounded accent-emerald-600 w-4 h-4" />
+          <span>Also add directly to current bill</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            id="cancel-custom-modal-btn"
+            type="button"
+            class="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition"
+          >
+            Save Item
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CLEAR BILL CONFIRM MODAL ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center border border-slate-200">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto mb-3">
+        🗑️
+      </div>
+      <h3 class="text-lg font-bold text-slate-900">Clear current bill?</h3>
+      <p class="text-sm text-slate-500 mt-1 mb-5">All added items and customer details will be removed.</p>
+      <div class="flex gap-2 justify-center">
+        <button
+          id="confirm-cancel-btn"
+          type="button"
+          class="flex-1 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+        >
+          Keep Items
+        </button>
+        <button
+          id="confirm-ok-btn"
+          type="button"
+          class="flex-1 py-2.5 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition"
+        >
+          Clear Bill
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PRINTABLE RECEIPT MODAL ==================== -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+    <div class="w-full max-w-sm my-auto">
+      <!-- Thermal Receipt Card -->
+      <div id="receipt-content" class="receipt-paper rounded-2xl p-6 font-mono text-slate-900 border border-slate-200">
+        <!-- Store Header -->
+        <div class="text-center pb-3">
+          <div class="text-2xl mb-1">🛒</div>
+          <h2 class="text-lg font-bold tracking-wide uppercase">FreshMart Grocery</h2>
+          <p class="text-[11px] text-slate-600">Main Market, Sector H-8, Islamabad</p>
+          <p class="text-[11px] text-slate-600">Ph: 0300-1234567</p>
+        </div>
+
+        <div class="receipt-dashed my-2"></div>
+
+        <!-- Invoice Meta -->
+        <div class="text-[11px] space-y-1">
+          <div class="flex justify-between">
+            <span>Invoice #:</span>
+            <span id="receipt-invoice-no" class="font-bold">FM-0001</span>
+          </div>
+          <div class="flex justify-between">
+            <span>Date/Time:</span>
+            <span id="receipt-datetime">-</span>
+          </div>
+          <div class="flex justify-between" id="receipt-customer-row">
+            <span>Customer:</span>
+            <span id="receipt-customer" class="font-bold text-right">Walk-in Customer</span>
+          </div>
+          <div class="flex justify-between hidden" id="receipt-phone-row">
+            <span>Phone:</span>
+            <span id="receipt-phone">-</span>
+          </div>
+        </div>
+
+        <div class="receipt-dashed my-2.5"></div>
+
+        <!-- Itemized Table -->
+        <table class="w-full text-[11px]">
+          <thead>
+            <tr class="border-b border-dashed border-slate-300 text-left">
+              <th class="pb-1.5 font-bold">Item</th>
+              <th class="pb-1.5 font-bold text-center">Qty</th>
+              <th class="pb-1.5 font-bold text-right">Price</th>
+              <th class="pb-1.5 font-bold text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody id="receipt-items-body" class="divide-y divide-dotted divide-slate-200">
+            <!-- Injected by JS -->
+          </tbody>
+        </table>
+
+        <div class="receipt-dashed my-2.5"></div>
+
+        <!-- Totals -->
+        <div class="text-xs space-y-1">
+          <div class="flex justify-between">
+            <span>Subtotal</span>
+            <span id="receipt-subtotal">Rs. 0</span>
+          </div>
+          <div class="flex justify-between hidden" id="receipt-discount-row">
+            <span id="receipt-discount-label">Discount</span>
+            <span id="receipt-discount">- Rs. 0</span>
+          </div>
+          <div class="flex justify-between hidden" id="receipt-tax-row">
+            <span id="receipt-tax-label">GST</span>
+            <span id="receipt-tax">Rs. 0</span>
+          </div>
+          <div class="receipt-dashed my-2"></div>
+          <div class="flex justify-between text-base font-bold">
+            <span>GRAND TOTAL</span>
+            <span id="receipt-grand-total">Rs. 0</span>
+          </div>
+        </div>
+
+        <div class="receipt-dashed my-3"></div>
+
+        <!-- Footer -->
+        <div class="text-center text-[11px] text-slate-600 space-y-1">
+          <p class="font-bold text-slate-800">Thank you for shopping!</p>
+          <p>Goods once sold can be exchanged within 3 days with receipt.</p>
+          <p class="pt-1 tracking-widest text-slate-400">|||| || ||| |||| ||| ||</p>
+        </div>
+      </div>
+
+      <!-- Modal Action Buttons (hidden when printing) -->
+      <div class="no-print mt-4 flex gap-2.5">
+        <button
+          id="close-receipt-btn"
+          type="button"
+          class="flex-1 py-2.5 px-3 rounded-xl bg-white/95 hover:bg-white text-slate-800 font-semibold text-sm shadow transition"
+        >
+          Back
+        </button>
+        <button
+          id="print-receipt-btn"
+          type="button"
+          class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow transition flex items-center justify-center gap-1.5"
+        >
+          <span>🖨️</span> Print
+        </button>
+        <button
+          id="new-order-btn"
+          type="button"
+          class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition"
+        >
+          New Order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    /**
+     * FreshMart Grocery Store & Billing Application
+     * All state, catalog, cart, custom items, and thermal receipt logic.
+     */
+    const CATEGORIES = [
+      'All',
+      'Staples & Daal',
+      'Biscuits & Snacks',
+      'Oils & Dairy',
+      'Spices',
+      'Household & Drinks'
+    ];
+
+    const CATEGORY_COLORS = {
+      'Staples & Daal': 'bg-amber-50 text-amber-700 border-amber-200',
+      'Biscuits & Snacks': 'bg-orange-50 text-orange-700 border-orange-200',
+      'Oils & Dairy': 'bg-yellow-50 text-yellow-700 border-yellow-200',
+      'Spices': 'bg-rose-50 text-rose-700 border-rose-200',
+      'Household & Drinks': 'bg-sky-50 text-sky-700 border-sky-200'
+    };
+
+    const CATEGORY_ICON_BG = {
+      'Staples & Daal': 'bg-amber-50',
+      'Biscuits & Snacks': 'bg-orange-50',
+      'Oils & Dairy': 'bg-yellow-50',
+      'Spices': 'bg-rose-50',
+      'Household & Drinks': 'bg-sky-50'
+    };
+
+    // Initial Rich Inventory (26 realistic Pakistani grocery items in PKR)
+    let products = [
+      // Staples & Grains
+      { id: 1, name: 'Sugar (Cheeni)', unit: '1 kg', price: 155, category: 'Staples & Daal', emoji: '🍚', inStock: true },
+      { id: 2, name: 'Salt (Namak)', unit: '800 g', price: 65, category: 'Staples & Daal', emoji: '🧂', inStock: true },
+      { id: 3, name: 'Daal Chana', unit: '1 kg', price: 320, category: 'Staples & Daal', emoji: '🟡', inStock: true },
+      { id: 4, name: 'Daal Moong', unit: '1 kg', price: 360, category: 'Staples & Daal', emoji: '🥣', inStock: true },
+      { id: 5, name: 'Daal Masoor', unit: '1 kg', price: 310, category: 'Staples & Daal', emoji: '🟠', inStock: true },
+      { id: 6, name: 'Basmati Rice', unit: '1 kg', price: 390, category: 'Staples & Daal', emoji: '🌾', inStock: true },
+      { id: 7, name: 'Chakki Atta (Flour)', unit: '5 kg', price: 680, category: 'Staples & Daal', emoji: '🛍️', inStock: true },
+      { id: 8, name: 'White Flour (Maida)', unit: '1 kg', price: 165, category: 'Staples & Daal', emoji: '🥖', inStock: true },
+
+      // Biscuits & Snacks
+      { id: 9, name: 'Digestive Biscuits', unit: '250 g', price: 180, category: 'Biscuits & Snacks', emoji: '🍪', inStock: true },
+      { id: 10, name: 'Chocolate Chip Cookies', unit: '1 Pack', price: 120, category: 'Biscuits & Snacks', emoji: '🍫', inStock: true },
+      { id: 11, name: 'Zeera Biscuits', unit: '1 Box', price: 140, category: 'Biscuits & Snacks', emoji: '🍘', inStock: true },
+      { id: 12, name: 'Salted Chips', unit: 'Large Pack', price: 100, category: 'Biscuits & Snacks', emoji: '🥔', inStock: true },
+      { id: 13, name: 'Rusks (Papa)', unit: '400 g', price: 220, category: 'Biscuits & Snacks', emoji: '🍞', inStock: true },
+
+      // Oils & Essentials
+      { id: 14, name: 'Cooking Oil', unit: '1 L Pouch', price: 540, category: 'Oils & Dairy', emoji: '🫗', inStock: true },
+      { id: 15, name: 'Banaspati Ghee', unit: '1 kg Pack', price: 530, category: 'Oils & Dairy', emoji: '🧈', inStock: true },
+      { id: 16, name: 'Tapal / Lipton Tea', unit: '450 g', price: 890, category: 'Oils & Dairy', emoji: '🍵', inStock: true },
+      { id: 17, name: 'Milk Pack', unit: '1 Litre', price: 320, category: 'Oils & Dairy', emoji: '🥛', inStock: true },
+      { id: 18, name: 'Fresh Eggs', unit: '1 Dozen', price: 340, category: 'Oils & Dairy', emoji: '🥚', inStock: true },
+
+      // Spices & Condiments
+      { id: 19, name: 'Red Chilli Powder', unit: '200 g', price: 260, category: 'Spices', emoji: '🌶️', inStock: true },
+      { id: 20, name: 'Turmeric (Haldi)', unit: '200 g', price: 210, category: 'Spices', emoji: '✨', inStock: true },
+      { id: 21, name: 'Garam Masala', unit: '100 g', price: 290, category: 'Spices', emoji: '🫙', inStock: true },
+      { id: 22, name: 'Tomato Ketchup', unit: '800 g', price: 420, category: 'Spices', emoji: '🍅', inStock: true },
+
+      // Household & Beverages
+      { id: 23, name: 'Laundry Detergent', unit: '1 kg', price: 590, category: 'Household & Drinks', emoji: '🧴', inStock: true },
+      { id: 24, name: 'Dishwash Bar', unit: '200 g', price: 95, category: 'Household & Drinks', emoji: '🧼', inStock: true },
+      { id: 25, name: 'Mineral Water', unit: '1.5 L', price: 110, category: 'Household & Drinks', emoji: '💧', inStock: true },
+      { id: 26, name: 'Cola Drink', unit: '1.5 L', price: 220, category: 'Household & Drinks', emoji: '🥤', inStock: true },
+    ];
+
+    // App State
+    let selectedCategory = 'All';
+    let searchQuery = '';
+    let cart = []; // [{ id, qty }]
+    let invoiceCounter = 1001;
+
+    // Helpers
+    const formatRs = (amount) => {
+      const rounded = Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+      return `Rs. ${rounded.toLocaleString('en-PK')}`;
+    };
+
+    const showToast = (message, icon = '✓') => {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'toast-enter bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2';
+      toast.innerHTML = `<span class="text-emerald-400 font-bold">${icon}</span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 1900);
+    };
+
+    // DOM Elements
+    const categoryPillsEl = document.getElementById('category-pills');
+    const productGridEl = document.getElementById('product-grid');
+    const emptyStateEl = document.getElementById('empty-state');
+    const catalogHeadingEl = document.getElementById('catalog-heading');
+    const itemCountBadgeEl = document.getElementById('item-count-badge');
+    const searchInputEl = document.getElementById('search-input');
+    const clearSearchBtn = document.getElementById('clear-search-btn');
+
+    const cartItemsContainerEl = document.getElementById('cart-items-container');
+    const billItemsSummaryEl = document.getElementById('bill-items-summary');
+    const clearBillBtn = document.getElementById('clear-bill-btn');
+    const generateBillBtn = document.getElementById('generate-bill-btn');
+
+    const discountValueEl = document.getElementById('discount-value');
+    const discountTypeEl = document.getElementById('discount-type');
+    const taxToggleEl = document.getElementById('tax-toggle');
+    const taxRateEl = document.getElementById('tax-rate');
+
+    const summarySubtotalEl = document.getElementById('summary-subtotal');
+    const summaryDiscountRowEl = document.getElementById('summary-discount-row');
+    const summaryDiscountLabelEl = document.getElementById('summary-discount-label');
+    const summaryDiscountEl = document.getElementById('summary-discount');
+    const summaryTaxRowEl = document.getElementById('summary-tax-row');
+    const summaryTaxLabelEl = document.getElementById('summary-tax-label');
+    const summaryTaxEl = document.getElementById('summary-tax');
+    const summaryGrandTotalEl = document.getElementById('summary-grand-total');
+
+    const mobileCartCountEl = document.getElementById('mobile-cart-count');
+    const mobileCartTotalEl = document.getElementById('mobile-cart-total');
+    const billDrawerEl = document.getElementById('bill-drawer');
+    const drawerBackdropEl = document.getElementById('drawer-backdrop');
+
+    // Render Category Pills
+    function renderCategories() {
+      categoryPillsEl.innerHTML = '';
+      CATEGORIES.forEach((cat) => {
+        const isActive = cat === selectedCategory;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition active:scale-95 ${
+          isActive
+            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20'
+            : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700'
+        }`;
+        btn.textContent = cat;
+        btn.addEventListener('click', () => {
+          selectedCategory = cat;
+          renderCategories();
+          renderProducts();
+        });
+        categoryPillsEl.appendChild(btn);
+      });
+    }
+
+    // Filter Products
+    function getFilteredProducts() {
+      const q = searchQuery.trim().toLowerCase();
+      return products.filter((p) => {
+        const matchCat = selectedCategory === 'All' || p.category === selectedCategory;
+        const matchSearch =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.unit.toLowerCase().includes(q);
+        return matchCat && matchSearch;
+      });
+    }
+
+    // Render Product Grid
+    function renderProducts() {
+      const filtered = getFilteredProducts();
+      catalogHeadingEl.textContent = selectedCategory === 'All' ? 'All Grocery Items' : selectedCategory;
+      itemCountBadgeEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'}`;
+
+      if (filtered.length === 0) {
+        productGridEl.classList.add('hidden');
+        emptyStateEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyStateEl.classList.add('hidden');
+      productGridEl.classList.remove('hidden');
+      productGridEl.innerHTML = '';
+
+      filtered.forEach((product) => {
+        const cartEntry = cart.find((item) => item.id === product.id);
+        const qty = cartEntry ? cartEntry.qty : 0;
+        const badgeStyle = CATEGORY_COLORS[product.category] || 'bg-slate-100 text-slate-700 border-slate-200';
+        const iconBg = CATEGORY_ICON_BG[product.category] || 'bg-slate-50';
+
+        const card = document.createElement('div');
+        card.className = `bg-white rounded-2xl border ${
+          qty > 0 ? 'border-emerald-400 ring-1 ring-emerald-400/30' : 'border-slate-200'
+        } p-3 sm:p-4 flex flex-col justify-between shadow-sm hover:shadow-md hover:-translate-y-0.5 transition duration-200`;
+
+        card.innerHTML = `
+          <div>
+            <!-- Top Row: Stock & Category -->
+            <div class="flex items-center justify-between gap-1 mb-2.5">
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border truncate ${badgeStyle}">
+                ${product.category}
+              </span>
+              <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full shrink-0">
+                In Stock
+              </span>
+            </div>
+
+            <!-- Emoji Visual -->
+            <div class="w-full h-20 sm:h-24 ${iconBg} rounded-xl flex items-center justify-center text-4xl sm:text-5xl mb-3 select-none">
+              ${product.emoji}
+            </div>
+
+            <!-- Name & Unit -->
+            <h3 class="font-bold text-slate-900 text-sm sm:text-[15px] leading-snug line-clamp-2">
+              ${product.name}
+            </h3>
+            <p class="text-xs font-medium text-slate-500 mt-0.5">${product.unit}</p>
+          </div>
+
+          <!-- Price & Action -->
+          <div class="mt-3 pt-3 border-t border-slate-100 flex flex-col gap-2">
+            <div class="flex items-baseline justify-between">
+              <span class="text-base sm:text-lg font-extrabold text-slate-900">${formatRs(product.price)}</span>
+              ${qty > 0 ? `<span class="text-[11px] font-bold text-emerald-600">${formatRs(product.price * qty)}</span>` : ''}
+            </div>
+
+            ${
+              qty === 0
+                ? `<button type="button" data-action="add" data-id="${product.id}" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm transition active:scale-95">
+                    + Add to Bill
+                   </button>`
+                : `<div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-1">
+                    <button type="button" data-action="dec" data-id="${product.id}" class="w-8 h-7 rounded-lg bg-white hover:bg-emerald-100 text-emerald-700 font-bold text-base shadow-sm flex items-center justify-center transition active:scale-95">−</button>
+                    <span class="font-extrabold text-emerald-800 text-sm">${qty}</span>
+                    <button type="button" data-action="inc" data-id="${product.id}" class="w-8 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base shadow-sm flex items-center justify-center transition active:scale-95">+</button>
+                   </div>`
+            }
+          </div>
+        `;
+        productGridEl.appendChild(card);
+      });
+    }
+
+    // Cart Operations
+    function addToCart(productId, showMsg = true) {
+      const product = products.find((p) => p.id === productId);
+      if (!product) return;
+      const existing = cart.find((c) => c.id === productId);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ id: productId, qty: 1 });
+      }
+      if (showMsg) showToast(`Added ${product.name}`);
+      updateUI();
+    }
+
+    function changeQty(productId, delta) {
+      const idx = cart.findIndex((c) => c.id === productId);
+      if (idx === -1) return;
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) {
+        cart.splice(idx, 1);
+      }
+      updateUI();
+    }
+
+    function removeFromCart(productId) {
+      cart = cart.filter((c) => c.id !== productId);
+      updateUI();
+    }
+
+    function calculateTotals() {
+      let subtotal = 0;
+      let totalQty = 0;
+      cart.forEach((item) => {
+        const product = products.find((p) => p.id === item.id);
+        if (product) {
+          subtotal += product.price * item.qty;
+          totalQty += item.qty;
+        }
+      });
+
+      const rawDiscount = Math.max(0, parseFloat(discountValueEl.value) || 0);
+      const discType = discountTypeEl.value;
+      let discountAmount = 0;
+      if (discType === 'pct') {
+        const clampedPct = Math.min(100, rawDiscount);
+        discountAmount = (subtotal * clampedPct) / 100;
+      } else {
+        discountAmount = Math.min(subtotal, rawDiscount);
+      }
+
+      const afterDiscount = Math.max(0, subtotal - discountAmount);
+      const taxEnabled = taxToggleEl.checked;
+      const taxRate = Math.max(0, Math.min(50, parseFloat(taxRateEl.value) || 0));
+      const taxAmount = taxEnabled ? (afterDiscount * taxRate) / 100 : 0;
+      const grandTotal = afterDiscount + taxAmount;
+
+      return {
+        subtotal,
+        totalQty,
+        discType,
+        rawDiscount,
+        discountAmount,
+        taxEnabled,
+        taxRate,
+        taxAmount,
+        grandTotal
+      };
+    }
+
+    // Render Cart Sidebar & Totals
+    function renderCart() {
+      const totals = calculateTotals();
+
+      billItemsSummaryEl.textContent = `${totals.totalQty} ${totals.totalQty === 1 ? 'item' : 'items'} added`;
+      mobileCartCountEl.textContent = totals.totalQty;
+      mobileCartTotalEl.textContent = formatRs(totals.grandTotal);
+
+      clearBillBtn.disabled = cart.length === 0;
+      generateBillBtn.disabled = cart.length === 0;
+
+      if (cart.length === 0) {
+        cartItemsContainerEl.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center py-10 px-4">
+            <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center text-3xl mb-3">🛍️</div>
+            <p class="font-bold text-slate-700 text-sm">Your bill is empty</p>
+            <p class="text-xs text-slate-400 mt-1">Click "+ Add to Bill" on any item to start building the receipt.</p>
+          </div>
+        `;
+      } else {
+        cartItemsContainerEl.innerHTML = '';
+        cart.forEach((entry) => {
+          const product = products.find((p) => p.id === entry.id);
+          if (!product) return;
+          const lineTotal = product.price * entry.qty;
+
+          const row = document.createElement('div');
+          row.className = 'bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex items-center gap-2.5';
+          row.innerHTML = `
+            <div class="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-xl shrink-0">
+              ${product.emoji}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-start justify-between gap-1">
+                <p class="text-xs font-bold text-slate-800 truncate">${product.name}</p>
+                <button type="button" data-action="remove" data-id="${product.id}" class="text-slate-400 hover:text-rose-600 text-xs leading-none p-0.5" title="Remove">✕</button>
+              </div>
+              <p class="text-[11px] text-slate-500">${formatRs(product.price)} / ${product.unit}</p>
+              <div class="flex items-center justify-between mt-1.5">
+                <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
+                  <button type="button" data-action="dec" data-id="${product.id}" class="w-6 h-5 rounded text-slate-700 hover:bg-slate-100 font-bold text-xs flex items-center justify-center">−</button>
+                  <span class="w-6 text-center text-xs font-bold text-slate-900">${entry.qty}</span>
+                  <button type="button" data-action="inc" data-id="${product.id}" class="w-6 h-5 rounded text-emerald-700 hover:bg-emerald-50 font-bold text-xs flex items-center justify-center">+</button>
+                </div>
+                <span class="text-xs font-extrabold text-slate-900">${formatRs(lineTotal)}</span>
+              </div>
+            </div>
+          `;
+          cartItemsContainerEl.appendChild(row);
+        });
+      }
+
+      // Summary updates
+      summarySubtotalEl.textContent = formatRs(totals.subtotal);
+
+      if (totals.discountAmount > 0) {
+        summaryDiscountRowEl.classList.remove('hidden');
+        summaryDiscountLabelEl.textContent =
+          totals.discType === 'pct' ? `Discount (${Math.min(100, totals.rawDiscount)}%)` : 'Discount';
+        summaryDiscountEl.textContent = `- ${formatRs(totals.discountAmount)}`;
+      } else {
+        summaryDiscountRowEl.classList.add('hidden');
+      }
+
+      if (totals.taxEnabled && totals.taxAmount > 0) {
+        summaryTaxRowEl.classList.remove('hidden');
+        summaryTaxLabelEl.textContent = `GST (${totals.taxRate}%)`;
+        summaryTaxEl.textContent = formatRs(totals.taxAmount);
+      } else {
+        summaryTaxRowEl.classList.add('hidden');
+      }
+
+      summaryGrandTotalEl.textContent = formatRs(totals.grandTotal);
+    }
+
+    function updateUI() {
+      renderProducts();
+      renderCart();
+    }
+
+    // Event Delegation for Product Grid
+    productGridEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const action = btn.dataset.action;
+      if (action === 'add') addToCart(id, true);
+      if (action === 'inc') changeQty(id, 1);
+      if (action === 'dec') changeQty(id, -1);
+    });
+
+    // Event Delegation for Cart
+    cartItemsContainerEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const action = btn.dataset.action;
+      if (action === 'inc') changeQty(id, 1);
+      if (action === 'dec') changeQty(id, -1);
+      if (action === 'remove') removeFromCart(id);
+    });
+
+    // Search Input
+    searchInputEl.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !searchQuery);
+      renderProducts();
+    });
+    clearSearchBtn.addEventListener('click', () => {
+      searchQuery = '';
+      searchInputEl.value = '';
+      clearSearchBtn.classList.add('hidden');
+      renderProducts();
+    });
+    document.getElementById('reset-filters-btn').addEventListener('click', () => {
+      searchQuery = '';
+      selectedCategory = 'All';
+      searchInputEl.value = '';
+      clearSearchBtn.classList.add('hidden');
+      renderCategories();
+      renderProducts();
+    });
+
+    // Discount & Tax Inputs
+    [discountValueEl, discountTypeEl, taxToggleEl, taxRateEl].forEach((el) => {
+      el.addEventListener('input', renderCart);
+      el.addEventListener('change', renderCart);
+    });
+
+    // Mobile Drawer Toggle
+    function openDrawer() {
+      billDrawerEl.classList.remove('translate-x-full');
+      drawerBackdropEl.classList.remove('hidden');
+    }
+    function closeDrawer() {
+      billDrawerEl.classList.add('translate-x-full');
+      drawerBackdropEl.classList.add('hidden');
+    }
+    document.getElementById('mobile-cart-btn').addEventListener('click', openDrawer);
+    document.getElementById('close-mobile-cart-btn').addEventListener('click', closeDrawer);
+    drawerBackdropEl.addEventListener('click', closeDrawer);
+
+    // Clear Bill Confirm Modal
+    const confirmModalEl = document.getElementById('confirm-modal');
+    clearBillBtn.addEventListener('click', () => {
+      if (cart.length === 0) return;
+      confirmModalEl.classList.remove('hidden');
+    });
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+      confirmModalEl.classList.add('hidden');
+    });
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      resetOrder();
+      confirmModalEl.classList.add('hidden');
+      showToast('Bill cleared', '🗑️');
+    });
+
+    function resetOrder() {
+      cart = [];
+      document.getElementById('customer-name').value = '';
+      document.getElementById('customer-phone').value = '';
+      discountValueEl.value = '';
+      taxToggleEl.checked = false;
+      updateUI();
+    }
+
+    // Custom Item Modal
+    const customModalEl = document.getElementById('custom-item-modal');
+    const customFormEl = document.getElementById('custom-item-form');
+    document.getElementById('open-custom-modal-btn').addEventListener('click', () => {
+      customModalEl.classList.remove('hidden');
+      document.getElementById('custom-name').focus();
+    });
+    const closeCustomModal = () => customModalEl.classList.add('hidden');
+    document.getElementById('close-custom-modal-btn').addEventListener('click', closeCustomModal);
+    document.getElementById('cancel-custom-modal-btn').addEventListener('click', closeCustomModal);
+
+    customFormEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('custom-name').value.trim();
+      const price = parseFloat(document.getElementById('custom-price').value);
+      const unit = document.getElementById('custom-unit').value.trim();
+      const category = document.getElementById('custom-category').value;
+      const addDirectly = document.getElementById('custom-add-to-bill').checked;
+
+      if (!name || !price || price <= 0 || !unit) return;
+
+      const newId = Date.now();
+      const newProduct = {
+        id: newId,
+        name,
+        unit,
+        price,
+        category,
+        emoji: '📦',
+        inStock: true
+      };
+      products.unshift(newProduct);
+
+      if (addDirectly) {
+        addToCart(newId, false);
+        showToast(`Added "${name}" to catalog & bill`);
+      } else {
+        updateUI();
+        showToast(`Added "${name}" to catalog`);
+      }
+
+      customFormEl.reset();
+      document.getElementById('custom-add-to-bill').checked = true;
+      closeCustomModal();
+    });
+
+    // Receipt Modal
+    const receiptModalEl = document.getElementById('receipt-modal');
+    generateBillBtn.addEventListener('click', () => {
+      if (cart.length === 0) return;
+
+      const totals = calculateTotals();
+      const now = new Date();
+      const custName = document.getElementById('customer-name').value.trim() || 'Walk-in Customer';
+      const custPhone = document.getElementById('customer-phone').value.trim();
+
+      document.getElementById('receipt-invoice-no').textContent = `FM-${invoiceCounter}`;
+      document.getElementById('receipt-datetime').textContent = now.toLocaleString('en-PK', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      document.getElementById('receipt-customer').textContent = custName;
+
+      const phoneRow = document.getElementById('receipt-phone-row');
+      if (custPhone) {
+        phoneRow.classList.remove('hidden');
+        document.getElementById('receipt-phone').textContent = custPhone;
+      } else {
+        phoneRow.classList.add('hidden');
+      }
+
+      const tbody = document.getElementById('receipt-items-body');
+      tbody.innerHTML = '';
+      cart.forEach((entry) => {
+        const product = products.find((p) => p.id === entry.id);
+        if (!product) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-1.5 pr-1">
+            <div class="font-bold">${product.name}</div>
+            <div class="text-[10px] text-slate-500">${product.unit}</div>
+          </td>
+          <td class="py-1.5 text-center align-top">${entry.qty}</td>
+          <td class="py-1.5 text-right align-top">${product.price.toLocaleString('en-PK')}</td>
+          <td class="py-1.5 text-right font-bold align-top">${(product.price * entry.qty).toLocaleString('en-PK')}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('receipt-subtotal').textContent = formatRs(totals.subtotal);
+
+      const discRow = document.getElementById('receipt-discount-row');
+      if (totals.discountAmount > 0) {
+        discRow.classList.remove('hidden');
+        document.getElementById('receipt-discount-label').textContent =
+          totals.discType === 'pct' ? `Discount (${Math.min(100, totals.rawDiscount)}%)` : 'Discount';
+        document.getElementById('receipt-discount').textContent = `- ${formatRs(totals.discountAmount)}`;
+      } else {
+        discRow.classList.add('hidden');
+      }
+
+      const taxRow = document.getElementById('receipt-tax-row');
+      if (totals.taxEnabled && totals.taxAmount > 0) {
+        taxRow.classList.remove('hidden');
+        document.getElementById('receipt-tax-label').textContent = `GST (${totals.taxRate}%)`;
+        document.getElementById('receipt-tax').textContent = formatRs(totals.taxAmount);
+      } else {
+        taxRow.classList.add('hidden');
+      }
+
+      document.getElementById('receipt-grand-total').textContent = formatRs(totals.grandTotal);
+
+      closeDrawer();
+      receiptModalEl.classList.remove('hidden');
+    });
+
+    document.getElementById('close-receipt-btn').addEventListener('click', () => {
+      receiptModalEl.classList.add('hidden');
+    });
+    document.getElementById('print-receipt-btn').addEventListener('click', () => {
+      window.print();
+    });
+    document.getElementById('new-order-btn').addEventListener('click', () => {
+      invoiceCounter += 1;
+      resetOrder();
+      receiptModalEl.classList.add('hidden');
+      showToast('Ready for new order!', '🧾');
+    });
+
+    // Initialize App
+    renderCategories();
+    updateUI();
+  </script>
+</body>
+</html>
